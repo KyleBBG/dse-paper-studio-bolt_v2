@@ -1056,6 +1056,7 @@
     break-inside: avoid;
   }
   .paper-page,
-.paper-page * {
-  font-family: "Times New Roman", Times, serif !important;
+  .paper-page * {
+    font-family: "Times New Roman", Times, serif !important;
+  }
 }
