@@ -647,8 +647,6 @@
 .paper-section {
   font-weight: bold;
   font-size: 16px;
-  border-bottom: 1px solid var(--paper-ink);
-  padding-bottom: 6px;
   margin-bottom: 18px;
 }
 .paper-question {
