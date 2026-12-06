@@ -1,0 +1,913 @@
+import {
+  cloneElement,
+  isValidElement,
+  useId,
+  useState,
+  type ReactElement,
+  type ReactNode,
+} from "react";
+import { ChevronLeft as AlignLeft, ArrowDown, ArrowUp, Check, ChevronDown, ChevronUp, Copy, GripVertical, ListChecks, ListPlus, Minus, Plus, Settings2, SquarePen, Table2, TextCursorInput, Trash2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import {
+  addLabels,
+  answerLines,
+  choices,
+  createBlock,
+  duplicateBlock,
+  labels,
+  matchLetters,
+  numberBlocks,
+  truths,
+  type Block,
+  type BlockType,
+  type Choice,
+  type PaperSettings,
+  type ReadingText,
+  type Truth,
+} from "@/lib/paper";
+
+export function Field({ label, children }: { label: string; children: ReactNode }) {
+  const id = useId();
+  return (
+    <div className="field">
+      <label htmlFor={id}>{label}</label>
+      {isValidElement(children)
+        ? cloneElement(children as ReactElement<{ id?: string }>, { id })
+        : children}
+    </div>
+  );
+}
+const blockIcons: Record<BlockType, typeof AlignLeft> = {
+  section: AlignLeft,
+  short: AlignLeft,
+  mc: ListChecks,
+  tf: ListChecks,
+  cloze: TextCursorInput,
+  proof: SquarePen,
+  matching: ListPlus,
+  table: Table2,
+};
+const addOrder: BlockType[] = [
+  "short",
+  "mc",
+  "tf",
+  "cloze",
+  "proof",
+  "matching",
+  "table",
+  "section",
+];
+export function Editor({
+  blocks,
+  setBlocks,
+  texts,
+  setTexts,
+  settings,
+  setSettings,
+  reading,
+}: {
+  blocks: Block[];
+  setBlocks: (b: Block[]) => void;
+  texts: ReadingText[];
+  setTexts: (t: ReadingText[]) => void;
+  settings: PaperSettings;
+  setSettings: (p: PaperSettings) => void;
+  reading: boolean;
+}) {
+  const [details, setDetails] = useState(true);
+  const [open, setOpen] = useState("q1");
+  const [menu, setMenu] = useState(false);
+  const update = (id: string, patch: Partial<Block>) =>
+    setBlocks(blocks.map((b) => (b.id === id ? { ...b, ...patch } : b)));
+  const reorder = (index: number, direction: number) => {
+    const next = [...blocks];
+    const current = next[index];
+    const other = next[index + direction];
+    if (!current || !other) return;
+    next[index] = other;
+    next[index + direction] = current;
+    setBlocks(next);
+  };
+  const moveText = (index: number, direction: number) => {
+    const next = [...texts];
+    const current = next[index];
+    const other = next[index + direction];
+    if (!current || !other) return;
+    next[index] = other;
+    next[index + direction] = current;
+    setTexts(next);
+  };
+  const add = (type: BlockType) => {
+    const block = createBlock(type);
+    setBlocks([...blocks, block]);
+    setOpen(block.id);
+    setMenu(false);
+  };
+  const duplicate = (index: number) => {
+    const copy = duplicateBlock(blocks[index]!);
+    const next = [...blocks];
+    next.splice(index + 1, 0, copy);
+    setBlocks(next);
+    setOpen(copy.id);
+  };
+  const changeText = (id: string, patch: Partial<ReadingText>) =>
+    setTexts(texts.map((t) => (t.id === id ? { ...t, ...patch } : t)));
+  const questionCount = blocks.filter((b) => b.type !== "section").length;
+  return (
+    <aside className="editor-panel">
+      <div className="editor-heading">
+        <div className="eyebrow">
+          <span className="live-dot" />
+          Paper editor
+        </div>
+        <h1>{reading ? "Reading passages" : "Question-answer book"}</h1>
+        <p>
+          {reading
+            ? `${texts.length} ${texts.length === 1 ? "text" : "texts"}`
+            : `${questionCount} questions`}
+          <span className="mx-2">·</span>Part {settings.part}
+          {!reading && (
+            <>
+              <span className="mx-2">·</span>
+              {blocks.reduce((n, b) => n + b.marks, 0)} marks
+            </>
+          )}
+        </p>
+      </div>
+      <div className="editor-scroll">
+        <Button
+          variant="ghost"
+          className="details-toggle"
+          onClick={() => setDetails(!details)}
+          aria-expanded={details}
+        >
+          <span className="flex items-center gap-2">
+            <Settings2 size={14} />
+            Paper details
+          </span>
+          {details ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+        </Button>
+        {details && (
+          <div className="details-fields">
+            <div className="field-row">
+              <Field label="Exam title">
+                <Input
+                  value={settings.title}
+                  onChange={(e) => setSettings({ ...settings, title: e.target.value })}
+                />
+              </Field>
+              <Field label="Part badge">
+                <Input
+                  value={settings.partLabel}
+                  maxLength={3}
+                  onChange={(e) => setSettings({ ...settings, partLabel: e.target.value })}
+                />
+              </Field>
+            </div>
+            <Field label="Header line 2 (subject)">
+              <Input
+                value={settings.language}
+                onChange={(e) => setSettings({ ...settings, language: e.target.value })}
+              />
+            </Field>
+            <Field label="Header line 3 (paper)">
+              <Input
+                value={settings.paperLine}
+                onChange={(e) => setSettings({ ...settings, paperLine: e.target.value })}
+              />
+            </Field>
+            <Field label="Header line 4 (book type)">
+              <Input
+                value={settings.bookLine}
+                onChange={(e) => setSettings({ ...settings, bookLine: e.target.value })}
+              />
+            </Field>
+            <Field label="Part box subtitle">
+              <Input
+                value={settings.subtitle}
+                onChange={(e) => setSettings({ ...settings, subtitle: e.target.value })}
+              />
+            </Field>
+            <Field label="Instruction line">
+              <Input
+                value={settings.instruction}
+                onChange={(e) => setSettings({ ...settings, instruction: e.target.value })}
+              />
+            </Field>
+            <div className="field-row">
+              <Field label="Total marks">
+                <div className="marks-toggle">
+                  <label className="marks-option">
+                    <input
+                      type="checkbox"
+                      checked={settings.autoMarks}
+                      onChange={(e) => setSettings({ ...settings, autoMarks: e.target.checked })}
+                    />
+                    Auto
+                  </label>
+                  {!settings.autoMarks && (
+                    <Input
+                      value={settings.marksText}
+                      onChange={(e) => setSettings({ ...settings, marksText: e.target.value })}
+                      placeholder="42"
+                    />
+                  )}
+                </div>
+              </Field>
+              <Field label="Start page no.">
+                <Input
+                  type="number"
+                  min={1}
+                  value={settings.startPage}
+                  onChange={(e) =>
+                    setSettings({ ...settings, startPage: Math.max(1, Number(e.target.value) || 1) })
+                  }
+                />
+              </Field>
+            </div>
+            <Field label="Margin warning">
+              <Input
+                value={settings.marginWarning}
+                onChange={(e) => setSettings({ ...settings, marginWarning: e.target.value })}
+              />
+            </Field>
+            <div className="field-row">
+              <Field label="Footer prefix">
+                <Input
+                  value={settings.footerPrefix}
+                  onChange={(e) => setSettings({ ...settings, footerPrefix: e.target.value })}
+                />
+              </Field>
+              {!reading && (
+                <Field label="End label">
+                  <Input
+                    value={settings.endLabel}
+                    onChange={(e) => setSettings({ ...settings, endLabel: e.target.value })}
+                  />
+                </Field>
+              )}
+            </div>
+            <Field label="Paper code (footer prefix helper)">
+              <Input
+                value={settings.code}
+                onChange={(e) =>
+                  setSettings({ ...settings, code: e.target.value, footerPrefix: `${e.target.value}-` })
+                }
+              />
+            </Field>
+          </div>
+        )}
+        <div className="blocks-label">
+          <span>{reading ? "READING TEXTS" : "QUESTION BLOCKS"}</span>
+          <span>{reading ? texts.length : blocks.length} blocks</span>
+        </div>
+        {reading
+          ? texts.map((text, index) => (
+              <div className="block-card is-open" key={text.id}>
+                <div className="block-bar">
+                  <GripVertical className="block-grip" size={14} />
+                  <span className="question-chip">T{index + 1}</span>
+                  <strong className="flex-1 text-xs">Text {index + 1}</strong>
+                  <div className="block-actions">
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      title="Move text up"
+                      aria-label={`Move Text ${index + 1} up`}
+                      disabled={index === 0}
+                      onClick={() => moveText(index, -1)}
+                    >
+                      <ArrowUp />
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      title="Move text down"
+                      aria-label={`Move Text ${index + 1} down`}
+                      disabled={index === texts.length - 1}
+                      onClick={() => moveText(index, 1)}
+                    >
+                      <ArrowDown />
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      title="Delete text"
+                      aria-label={`Delete Text ${index + 1}`}
+                      onClick={() => setTexts(texts.filter((t) => t.id !== text.id))}
+                    >
+                      <Trash2 />
+                    </Button>
+                  </div>
+                </div>
+                <div className="block-body">
+                  <Field label="Headline">
+                    <Input
+                      value={text.title}
+                      onChange={(e) => changeText(text.id, { title: e.target.value })}
+                    />
+                  </Field>
+                  <Field label="Passage">
+                    <Textarea
+                      rows={15}
+                      value={text.body}
+                      onChange={(e) => changeText(text.id, { body: e.target.value })}
+                    />
+                  </Field>
+                </div>
+              </div>
+            ))
+          : numberBlocks(blocks).map(({ block, number }, index) => {
+              const expanded = open === block.id;
+              const Icon = blockIcons[block.type];
+              return (
+                <div className={`block-card${expanded ? " is-open" : ""}`} key={block.id}>
+                  <div className="block-bar">
+                    <GripVertical className="block-grip" size={14} />
+                    <Button
+                      variant="ghost"
+                      className="block-expand"
+                      onClick={() => setOpen(expanded ? "" : block.id)}
+                      aria-expanded={expanded}
+                      aria-label={`Edit ${block.type === "section" ? block.text : `question ${number}`}`}
+                    >
+                      <span className="question-chip">
+                        {block.type === "section" ? <Icon size={12} /> : `Q${number}`}
+                      </span>
+                      <span className="block-kind">
+                        {block.type === "section" ? block.text : labels[block.type]}
+                      </span>
+                    </Button>
+                    <div className="block-actions">
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        title="Move block up"
+                        aria-label={`Move block ${index + 1} up`}
+                        disabled={index === 0}
+                        onClick={() => reorder(index, -1)}
+                      >
+                        <ArrowUp />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        title="Move block down"
+                        aria-label={`Move block ${index + 1} down`}
+                        disabled={index === blocks.length - 1}
+                        onClick={() => reorder(index, 1)}
+                      >
+                        <ArrowDown />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        title="Duplicate block"
+                        aria-label={`Duplicate block ${index + 1}`}
+                        onClick={() => duplicate(index)}
+                      >
+                        <Copy />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        title="Delete block"
+                        aria-label={`Delete block ${index + 1}`}
+                        onClick={() => setBlocks(blocks.filter((b) => b.id !== block.id))}
+                      >
+                        <Trash2 />
+                      </Button>
+                    </div>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="h-6 w-5 p-0"
+                      title={expanded ? "Collapse block" : "Expand block"}
+                      onClick={() => setOpen(expanded ? "" : block.id)}
+                    >
+                      {expanded ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
+                    </Button>
+                  </div>
+                  {expanded ? (
+                    <div className="block-body">
+                      <Field
+                        label={
+                          block.type === "section"
+                            ? "Section title"
+                            : block.type === "cloze" || block.type === "table"
+                              ? "Question and summary"
+                              : "Question"
+                        }
+                      >
+                        {block.type === "section" ? (
+                          <Input
+                            value={block.text}
+                            onChange={(e) => update(block.id, { text: e.target.value })}
+                          />
+                        ) : (
+                          <Textarea
+                            rows={block.type === "cloze" || block.type === "table" ? 6 : 3}
+                            value={block.text}
+                            onChange={(e) => update(block.id, { text: e.target.value })}
+                          />
+                        )}
+                      </Field>
+                      {block.type !== "section" && (
+                        <div className="field-row">
+                          <Field label="Marks">
+                            <Input
+                              type="number"
+                              min={0}
+                              max={100}
+                              value={block.marks}
+                              onChange={(e) =>
+                                update(block.id, { marks: Math.max(0, Number(e.target.value)) })
+                              }
+                            />
+                          </Field>
+                          {block.type === "short" && (
+                            <Field label="Answer lines">
+                              <div className="stepper">
+                                <Button
+                                  variant="ghost"
+                                  title="Fewer answer lines"
+                                  aria-label="Fewer answer lines"
+                                  disabled={block.lines === 1}
+                                  onClick={() =>
+                                    update(block.id, { lines: answerLines(block.lines - 1) })
+                                  }
+                                >
+                                  <Minus size={12} />
+                                </Button>
+                                <span>{block.lines}</span>
+                                <Button
+                                  variant="ghost"
+                                  title="More answer lines"
+                                  aria-label="More answer lines"
+                                  disabled={block.lines === 5}
+                                  onClick={() =>
+                                    update(block.id, { lines: answerLines(block.lines + 1) })
+                                  }
+                                >
+                                  <Plus size={12} />
+                                </Button>
+                              </div>
+                            </Field>
+                          )}
+                        </div>
+                      )}
+                      {block.type === "short" && (
+                        <Field label="Model answer">
+                          <Textarea
+                            className="answer-field"
+                            rows={2}
+                            placeholder="Add a model answer…"
+                            value={block.answer}
+                            onChange={(e) => update(block.id, { answer: e.target.value })}
+                          />
+                        </Field>
+                      )}
+                      {block.type === "mc" && (
+                        <>
+                          <div className="options-editor">
+                            {block.options.map((option, i) => (
+                              <label className="option-field" key={i}>
+                                <span className="option-letter">{choices[i]}</span>
+                                <Input
+                                  value={option}
+                                  aria-label={`Option ${choices[i]}`}
+                                  onChange={(e) =>
+                                    update(block.id, {
+                                      options: block.options.map((v, j) =>
+                                        i === j ? e.target.value : v,
+                                      ),
+                                    })
+                                  }
+                                />
+                              </label>
+                            ))}
+                          </div>
+                          <Field label="Correct answer">
+                            <select
+                              className="answer-field"
+                              value={block.correct}
+                              onChange={(e) =>
+                                update(block.id, { correct: e.target.value as Choice })
+                              }
+                            >
+                              {choices.map((c) => (
+                                <option key={c}>{c}</option>
+                              ))}
+                            </select>
+                          </Field>
+                        </>
+                      )}
+                      {block.type === "tf" && (
+                        <>
+                          <div className="field">
+                            <span>Statements & answers</span>
+                          </div>
+                          {block.statements.map((s, i) => (
+                            <div className="statement-editor" key={s.id}>
+                              <Textarea
+                                aria-label={`Statement ${i + 1}`}
+                                value={s.text}
+                                rows={2}
+                                onChange={(e) =>
+                                  update(block.id, {
+                                    statements: block.statements.map((t) =>
+                                      t.id === s.id ? { ...t, text: e.target.value } : t,
+                                    ),
+                                  })
+                                }
+                              />
+                              <select
+                                aria-label={`Answer to statement ${i + 1}`}
+                                value={s.answer}
+                                onChange={(e) =>
+                                  update(block.id, {
+                                    statements: block.statements.map((t) =>
+                                      t.id === s.id ? { ...t, answer: e.target.value as Truth } : t,
+                                    ),
+                                  })
+                                }
+                              >
+                                {truths.map((t) => (
+                                  <option key={t}>{t}</option>
+                                ))}
+                              </select>
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                className="h-8 w-6"
+                                title="Delete statement"
+                                onClick={() =>
+                                  update(block.id, {
+                                    statements: block.statements.filter((t) => t.id !== s.id),
+                                  })
+                                }
+                              >
+                                <Trash2 size={12} />
+                              </Button>
+                            </div>
+                          ))}
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() =>
+                              update(block.id, {
+                                statements: [
+                                  ...block.statements,
+                                  { id: crypto.randomUUID(), text: "", answer: "T" },
+                                ],
+                              })
+                            }
+                          >
+                            <Plus />
+                            Add statement
+                          </Button>
+                        </>
+                      )}
+                      {block.type === "proof" && (
+                        <>
+                          <div className="field">
+                            <span>Proofreading rows</span>
+                          </div>
+                          {block.proofRows.map((row, i) => (
+                            <div className="table-row-editor" key={row.id}>
+                              <Input
+                                aria-label={`Summary ${i + 1}`}
+                                placeholder="Wrong text…"
+                                value={row.summary}
+                                onChange={(e) =>
+                                  update(block.id, {
+                                    proofRows: block.proofRows.map((r) =>
+                                      r.id === row.id ? { ...r, summary: e.target.value } : r,
+                                    ),
+                                  })
+                                }
+                              />
+                              <Input
+                                className="answer-field"
+                                aria-label={`Correction ${i + 1}`}
+                                placeholder="Correction"
+                                value={row.answer}
+                                onChange={(e) =>
+                                  update(block.id, {
+                                    proofRows: block.proofRows.map((r) =>
+                                      r.id === row.id ? { ...r, answer: e.target.value } : r,
+                                    ),
+                                  })
+                                }
+                              />
+                              <label className="example-toggle" title="Example row">
+                                <input
+                                  type="checkbox"
+                                  checked={row.example}
+                                  onChange={(e) =>
+                                    update(block.id, {
+                                      proofRows: block.proofRows.map((r) =>
+                                        r.id === row.id ? { ...r, example: e.target.checked } : r,
+                                      ),
+                                    })
+                                  }
+                                />
+                                ex.
+                              </label>
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                className="h-8 w-6"
+                                title="Delete row"
+                                onClick={() =>
+                                  update(block.id, {
+                                    proofRows: block.proofRows.filter((r) => r.id !== row.id),
+                                  })
+                                }
+                              >
+                                <Trash2 size={12} />
+                              </Button>
+                            </div>
+                          ))}
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() =>
+                              update(block.id, {
+                                proofRows: [
+                                  ...block.proofRows,
+                                  {
+                                    id: crypto.randomUUID(),
+                                    summary: "",
+                                    correction: "",
+                                    answer: "",
+                                    example: false,
+                                  },
+                                ],
+                              })
+                            }
+                          >
+                            <Plus />
+                            Add row
+                          </Button>
+                        </>
+                      )}
+                      {block.type === "matching" && (
+                        <>
+                          <div className="field">
+                            <span>Items & answers</span>
+                          </div>
+                          {block.matchingPairs.map((pair, i) => (
+                            <div className="table-row-editor" key={pair.id}>
+                              <Input
+                                aria-label={`Item ${i + 1}`}
+                                placeholder="Person or item…"
+                                value={pair.item}
+                                onChange={(e) =>
+                                  update(block.id, {
+                                    matchingPairs: block.matchingPairs.map((p) =>
+                                      p.id === pair.id ? { ...p, item: e.target.value } : p,
+                                    ),
+                                  })
+                                }
+                              />
+                              <Input
+                                className="answer-field"
+                                aria-label={`Answer to item ${i + 1}`}
+                                placeholder="A–G"
+                                maxLength={1}
+                                value={pair.answer}
+                                onChange={(e) =>
+                                  update(block.id, {
+                                    matchingPairs: block.matchingPairs.map((p) =>
+                                      p.id === pair.id
+                                        ? { ...p, answer: e.target.value.toUpperCase() }
+                                        : p,
+                                    ),
+                                  })
+                                }
+                              />
+                              <label className="example-toggle" title="Example row">
+                                <input
+                                  type="checkbox"
+                                  checked={pair.example}
+                                  onChange={(e) =>
+                                    update(block.id, {
+                                      matchingPairs: block.matchingPairs.map((p) =>
+                                        p.id === pair.id ? { ...p, example: e.target.checked } : p,
+                                      ),
+                                    })
+                                  }
+                                />
+                                ex.
+                              </label>
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                className="h-8 w-6"
+                                title="Delete row"
+                                onClick={() =>
+                                  update(block.id, {
+                                    matchingPairs: block.matchingPairs.filter(
+                                      (p) => p.id !== pair.id,
+                                    ),
+                                  })
+                                }
+                              >
+                                <Trash2 size={12} />
+                              </Button>
+                            </div>
+                          ))}
+                          <div className="flex items-center justify-between">
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() =>
+                                update(block.id, {
+                                  matchingPairs: [
+                                    ...block.matchingPairs,
+                                    {
+                                      id: crypto.randomUUID(),
+                                      item: "",
+                                      answer: "",
+                                      example: false,
+                                    },
+                                  ],
+                                })
+                              }
+                            >
+                              <Plus />
+                              Add item
+                            </Button>
+                            <span className="text-[10px] text-muted-foreground">
+                              Letters A–{matchLetters[Math.max(0, block.matchingChoices.length - 1)]}
+                            </span>
+                          </div>
+                          <Field label="Comment choices (one per line, A–G)">
+                            <Textarea
+                              rows={5}
+                              value={block.matchingChoices.join("\n")}
+                              onChange={(e) =>
+                                update(block.id, {
+                                  matchingChoices: e.target.value.split("\n").slice(0, 7),
+                                })
+                              }
+                            />
+                          </Field>
+                        </>
+                      )}
+                      {block.type === "table" && (
+                        <>
+                          <Field label="Column headers (comma separated)">
+                            <Input
+                              value={block.tableHead.join(", ")}
+                              onChange={(e) =>
+                                update(block.id, {
+                                  tableHead: e.target.value
+                                    .split(",")
+                                    .map((h) => h.trim())
+                                    .filter(Boolean),
+                                })
+                              }
+                            />
+                          </Field>
+                          <div className="field">
+                            <span>Rows — type [answer] for numbered blanks</span>
+                          </div>
+                          {block.tableRows.map((row, i) => (
+                            <div className="tablerow-editor" key={row.id}>
+                              {row.cells.map((cell, j) => (
+                                <Input
+                                  key={cell.id}
+                                  aria-label={`Row ${i + 1} column ${j + 1}`}
+                                  value={cell.text}
+                                  onChange={(e) =>
+                                    update(block.id, {
+                                      tableRows: block.tableRows.map((r) =>
+                                        r.id === row.id
+                                          ? {
+                                              ...r,
+                                              cells: r.cells.map((c) =>
+                                                c.id === cell.id ? { ...c, text: e.target.value } : c,
+                                              ),
+                                            }
+                                          : r,
+                                      ),
+                                    })
+                                  }
+                                />
+                              ))}
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                className="h-8 w-6"
+                                title="Delete row"
+                                onClick={() =>
+                                  update(block.id, {
+                                    tableRows: block.tableRows.filter((r) => r.id !== row.id),
+                                  })
+                                }
+                              >
+                                <Trash2 size={12} />
+                              </Button>
+                            </div>
+                          ))}
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() =>
+                              update(block.id, {
+                                tableRows: [
+                                  ...block.tableRows,
+                                  {
+                                    id: crypto.randomUUID(),
+                                    cells: (block.tableRows[0]?.cells ?? block.tableHead.map(() => ({
+                                      id: crypto.randomUUID(),
+                                      text: "",
+                                    }))).map((c) => ({ id: crypto.randomUUID(), text: "" })),
+                                  },
+                                ],
+                              })
+                            }
+                          >
+                            <Plus />
+                            Add row
+                          </Button>
+                        </>
+                      )}
+                      {block.type === "cloze" && (
+                        <div className="flex items-center gap-2 text-xs text-primary">
+                          <TextCursorInput size={13} />
+                          <span>{parseAnswers(block.text)} model answers</span>
+                        </div>
+                      )}
+                    </div>
+                  ) : (
+                    block.type !== "section" && (
+                      <div className="block-summary">{block.text.split("\n")[0]}</div>
+                    )
+                  )}
+                </div>
+              );
+            })}
+      </div>
+      <div className="editor-bottom">
+        {reading ? (
+          <Button
+            variant="outline"
+            className="w-full"
+            onClick={() =>
+              setTexts([...texts, { id: crypto.randomUUID(), title: "Untitled passage", body: "" }])
+            }
+          >
+            <Plus />
+            Add reading text
+          </Button>
+        ) : (
+          <div className="add-block">
+            {menu && (
+              <div className="add-menu">
+                {(Object.keys(labels) as BlockType[]).map((type) => {
+                  const Icon = blockIcons[type];
+                  return (
+                    <Button variant="ghost" key={type} onClick={() => add(type)}>
+                      <Icon />
+                      {labels[type]}
+                    </Button>
+                  );
+                })}
+              </div>
+            )}
+            <Button variant="outline" onClick={() => setMenu(!menu)} aria-expanded={menu}>
+              <ListPlus />
+              Add question block
+              <ChevronDown />
+            </Button>
+          </div>
+        )}
+        {!reading && (
+          <div className="quick-add">
+            {addOrder.map((type) => {
+              const Icon = blockIcons[type];
+              return (
+                <Button variant="outline" size="sm" key={type} onClick={() => add(type)}>
+                  <Plus size={12} />
+                  {addLabels[type]}
+                </Button>
+              );
+            })}
+          </div>
+        )}
+        <div className="editor-bottom-note">
+          <Check className="mr-1 inline" size={11} />
+          Changes appear in your preview · drafts save automatically
+        </div>
+      </div>
+    </aside>
+  );
+}
+function parseAnswers(text: string) {
+  return (text.match(/\[[^\]]+\]/g) ?? []).length;
+}
